@@ -1,0 +1,48 @@
+package com.toeic.lms.demo.support;
+
+import tools.jackson.databind.ObjectMapper;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+
+import java.util.Map;
+import java.util.UUID;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/** Khởi động app với H2 (chế độ MySQL) và Flyway, dùng MockMvc gọi API thật. */
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+public abstract class ApiTestBase {
+
+    @Autowired
+    protected MockMvc mvc;
+
+    @Autowired
+    protected ObjectMapper json;
+
+    protected String toJson(Object o) throws Exception {
+        return json.writeValueAsString(o);
+    }
+
+    /** Đăng ký một giáo viên mới với email ngẫu nhiên và trả về access token. */
+    protected String registerAndLogin() throws Exception {
+        String email = "t-" + UUID.randomUUID() + "@example.com";
+        var body = Map.of("email", email, "password", "password123", "fullName", "Teacher Test");
+        mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON).content(toJson(body)))
+                .andExpect(status().isCreated());
+        String res = mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content(toJson(body)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        return json.readTree(res).get("accessToken").asString();
+    }
+
+    protected static String bearer(String token) {
+        return "Bearer " + token;
+    }
+}
