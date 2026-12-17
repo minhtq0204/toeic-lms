@@ -15,7 +15,15 @@ public record ErrorResponse(
         String path,
         List<FieldErrorDetail> details) {
 
-    public record FieldErrorDetail(String field, String message) {
+    /**
+     * Một lỗi chi tiết. line chỉ có khi lỗi đến từ file (ví dụ CSV), lỗi body JSON thì line = null
+     * và không xuất hiện trong JSON trả về.
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record FieldErrorDetail(Integer line, String field, String message) {
+        public FieldErrorDetail(String field, String message) {
+            this(null, field, message);
+        }
     }
 
     public static ErrorResponse of(ErrorCode code, String message, String path, List<FieldErrorDetail> details) {

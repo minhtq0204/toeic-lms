@@ -41,6 +41,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler({HttpMessageNotReadableException.class,
             MissingServletRequestParameterException.class,
+            org.springframework.web.multipart.support.MissingServletRequestPartException.class,
             MethodArgumentTypeMismatchException.class})
     public ResponseEntity<ErrorResponse> handleBadRequest(Exception ex, HttpServletRequest req) {
         return build(ErrorCode.VALIDATION_ERROR, "Yêu cầu không hợp lệ", req, null);
@@ -54,7 +55,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<ErrorResponse> handleApi(ApiException ex, HttpServletRequest req) {
         ErrorResponse body = new ErrorResponse(java.time.Instant.now(), ex.getErrorCode().status().value(),
-                ex.getCode(), ex.getMessage(), req.getRequestURI(), null);
+                ex.getCode(), ex.getMessage(), req.getRequestURI(), ex.getDetails());
         return ResponseEntity.status(ex.getErrorCode().status()).body(body);
     }
 
