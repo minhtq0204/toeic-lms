@@ -1,0 +1,40 @@
+# Chạy toàn bộ hệ thống: cp .env.example .env && docker compose up --build
+# Swagger: http://localhost:8080/swagger-ui.html
+services:
+  mysql:
+    image: mysql:8
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: toeic_app
+      # MySQL tự tạo user này và cấp quyền trên database toeic_app
+      MYSQL_USER: ${DB_USERNAME}
+      MYSQL_PASSWORD: ${DB_PASSWORD}
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    ports:
+      - "3307:3306"   # 3307 trên máy bạn, tránh đụng MySQL đang cài sẵn ở 3306
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      # App chỉ khởi động khi lệnh ping này thành công
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  app:
+    build: .
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      SERVER_PORT: 8080
+      # "mysql" là tên service ở trên, Docker tự phân giải thành địa chỉ container
+      DB_URL: jdbc:mysql://mysql:3306/toeic_app?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+    ports:
+      - "8080:8080"
+
+volumes:
+  mysql-data:
