@@ -42,6 +42,15 @@ public abstract class ApiTestBase {
         return json.readTree(res).get("accessToken").asString();
     }
 
+    /** Tạo một lớp bằng token giáo viên và trả về id lớp. */
+    protected long createClass(String teacherToken, String name) throws Exception {
+        String res = mvc.perform(post("/api/classes").header("Authorization", bearer(teacherToken))
+                        .contentType(MediaType.APPLICATION_JSON).content(toJson(Map.of("name", name))))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        return json.readTree(res).get("id").asLong();
+    }
+
     protected static String bearer(String token) {
         return "Bearer " + token;
     }
