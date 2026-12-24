@@ -33,4 +33,13 @@ public class CurrentUser {
         }
         return p.studentId();
     }
+
+    /** Học sinh đang đăng nhập (có cả studentId và classId). Không phải học sinh thì 403. */
+    public AuthPrincipal student() {
+        AuthPrincipal p = get();
+        if (p.role() != Role.STUDENT) {
+            throw new ForbiddenException();
+        }
+        return p;
+    }
 }

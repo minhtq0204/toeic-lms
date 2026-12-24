@@ -64,6 +64,43 @@ public abstract class ApiTestBase {
         return json.readTree(res).get("id").asLong();
     }
 
+    /** Mã tham gia của một lớp. */
+    protected String joinCodeOf(String teacherToken, long classId) throws Exception {
+        String res = mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .get("/api/classes/{id}", classId).header("Authorization", bearer(teacherToken)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        return json.readTree(res).get("joinCode").asString();
+    }
+
+    /** Sinh quiz dạng từ sang nghĩa và trả về JSON quiz (kèm câu hỏi, có correctIndex). */
+    protected tools.jackson.databind.JsonNode createQuiz(String teacherToken, long listId, int questionCount) throws Exception {
+        String res = mvc.perform(post("/api/vocab-lists/{id}/quizzes", listId)
+                        .header("Authorization", bearer(teacherToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(toJson(Map.of("title", "Quiz test", "questionCount", questionCount,
+                                "types", java.util.List.of("WORD_TO_MEANING")))))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        return json.readTree(res);
+    }
+
+    /** Giao quiz cho lớp, không có hạn nộp. */
+    protected void assignQuiz(String teacherToken, long quizId, long classId) throws Exception {
+        mvc.perform(post("/api/quizzes/{id}/assign", quizId).header("Authorization", bearer(teacherToken))
+                        .contentType(MediaType.APPLICATION_JSON).content(toJson(Map.of("classroomId", classId))))
+                .andExpect(status().isCreated());
+    }
+
+    /** Học sinh vào lớp và trả về token học sinh. */
+    protected String joinAsStudent(String joinCode, String displayName) throws Exception {
+        String res = mvc.perform(post("/api/auth/student-join").contentType(MediaType.APPLICATION_JSON)
+                        .content(toJson(Map.of("joinCode", joinCode, "displayName", displayName))))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        return json.readTree(res).get("accessToken").asString();
+    }
+
     protected static String bearer(String token) {
         return "Bearer " + token;
     }

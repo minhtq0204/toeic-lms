@@ -34,6 +34,12 @@ class SecurityRulesTest extends ApiTestBase {
             "GET,    /api/quizzes/1",
             "PUT,    /api/quizzes/1/questions/1",
             "DELETE, /api/quizzes/1/questions/1",
+            "POST,   /api/quizzes/1/assign",
+            "GET,    /api/me/assignments",
+            "POST,   /api/quizzes/1/attempts",
+            "POST,   /api/attempts/1/submit",
+            "GET,    /api/attempts/1",
+            "GET,    /api/audit-logs",
     })
     void withoutTokenReturns401(String method, String url) throws Exception {
         mvc.perform(request(HttpMethod.valueOf(method), url).contentType(MediaType.APPLICATION_JSON).content("{}"))
@@ -51,6 +57,8 @@ class SecurityRulesTest extends ApiTestBase {
             "GET,    /api/vocab-lists/1/items",
             "GET,    /api/quizzes/1",
             "DELETE, /api/quizzes/1/questions/1",
+            "POST,   /api/quizzes/1/assign",
+            "GET,    /api/audit-logs",
     })
     void studentTokenOnTeacherEndpointReturns403(String method, String url) throws Exception {
         String studentToken = jwtService.issueStudentToken(1L, 1L).token();
@@ -58,8 +66,23 @@ class SecurityRulesTest extends ApiTestBase {
         // Body hợp lệ để chắc chắn bị chặn vì vai trò, không phải vì dữ liệu sai
         mvc.perform(request(HttpMethod.valueOf(method), url)
                         .header("Authorization", bearer(studentToken))
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"x\"}"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"x\",\"classroomId\":1}"))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+    }
+
+    @ParameterizedTest(name = "{0} {1} bằng token giáo viên => 403")
+    @CsvSource({
+            "GET,    /api/me/assignments",
+            "POST,   /api/quizzes/1/attempts",
+            "POST,   /api/attempts/1/submit",
+    })
+    void teacherTokenOnStudentEndpointReturns403(String method, String url) throws Exception {
+        String teacherToken = jwtService.issueTeacherToken(1L).token();
+
+        mvc.perform(request(HttpMethod.valueOf(method), url)
+                        .header("Authorization", bearer(teacherToken))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"answers\":[]}"))
+                .andExpect(status().isForbidden());
     }
 }

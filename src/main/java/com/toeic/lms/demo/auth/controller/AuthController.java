@@ -4,7 +4,10 @@ import com.toeic.lms.demo.auth.dto.LoginRequest;
 import com.toeic.lms.demo.auth.dto.RegisterRequest;
 import com.toeic.lms.demo.auth.dto.TeacherResponse;
 import com.toeic.lms.demo.auth.dto.TokenResponse;
+import com.toeic.lms.demo.auth.dto.StudentJoinRequest;
+import com.toeic.lms.demo.auth.dto.StudentTokenResponse;
 import com.toeic.lms.demo.auth.service.AuthService;
+import com.toeic.lms.demo.auth.service.StudentJoinService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -17,9 +20,11 @@ import org.springframework.web.bind.annotation.*;
 public class AuthController {
 
     private final AuthService authService;
+    private final StudentJoinService studentJoinService;
 
-    public AuthController(AuthService authService) {
+    public AuthController(AuthService authService, StudentJoinService studentJoinService) {
         this.authService = authService;
+        this.studentJoinService = studentJoinService;
     }
 
     @PostMapping("/register")
@@ -33,5 +38,11 @@ public class AuthController {
     @Operation(summary = "Giáo viên đăng nhập, trả về access token")
     public TokenResponse login(@Valid @RequestBody LoginRequest req) {
         return authService.login(req);
+    }
+
+    @PostMapping("/student-join")
+    @Operation(summary = "Học sinh vào lớp bằng mã lớp và tên, nhận token hết hạn sau 4 giờ")
+    public StudentTokenResponse studentJoin(@Valid @RequestBody StudentJoinRequest req) {
+        return studentJoinService.join(req);
     }
 }
