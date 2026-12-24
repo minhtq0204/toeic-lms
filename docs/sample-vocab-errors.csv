@@ -1,0 +1,6 @@
+word,partOfSpeech,meaning,example
+invoice,noun,hóa đơn,Please send the invoice.
+,noun,thiếu từ ở dòng 3,
+revenue,thing,loại từ sai ở dòng 4,
+tentative,adj,,thiếu nghĩa ở dòng 5
+Invoice,noun,từ lặp với dòng 2,

@@ -14,3 +14,8 @@
 - Xong: test phân quyền tham số hóa (401, 403) cho mọi endpoint giáo viên; bộ sinh câu từ sang nghĩa và câu chỗ trống; QuizGenerationService; API quiz cho giáo viên (tạo, xem có phân trang, sửa, xóa và đánh lại số thứ tự). 92 test xanh, chạy được trên MySQL qua Docker.
 - Vướng: unique (quiz_id, position) làm câu UPDATE "position - 1" bị trùng giữa chừng trên MySQL, nên đánh lại số thứ tự bằng 2 bước (chuyển sang số âm rồi đổi dấu). Unique (question_id, content) với collation không phân biệt dấu, nên so sánh đáp án cũng bỏ dấu.
 - Mai (Ngày 10): học sinh vào lớp bằng mã, giao quiz, bắt đầu làm bài.
+
+## 25/12 (Ngày 10 đến 12)
+- Xong: học sinh vào lớp bằng mã, giao quiz, xem bài được giao, bắt đầu làm (không lộ correctIndex), nộp bài và chấm điểm, xem kết quả, audit log 6 loại thao tác và GET /api/audit-logs. Thêm dữ liệu mẫu (profile demo) và docs/TESTING.md. 128 test xanh, chạy trọn luồng trên MySQL qua Docker.
+- Vướng: @Valid chạy trước @PreAuthorize, nên token sai vai trò gửi body thiếu trường sẽ nhận 400 thay vì 403. Không ảnh hưởng bảo mật vì vẫn không vào được service.
+- Mai (Ngày 13): FullFlowIT với Testcontainers, rồi chỉ sửa lỗi.

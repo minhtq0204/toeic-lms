@@ -61,18 +61,32 @@ public class VocabListService {
      */
     @Transactional
     public ImportVocabResponse importFromCsv(Long teacherId, Long classId, String title, MultipartFile file) {
-        // 1. Lớp phải thuộc giáo viên đang đăng nhập (không thì 404)
-        Classroom classroom = classroomService.findOwnedClass(teacherId, classId);
-
-        // 2. Kiểm tra tên danh sách và file có nội dung
-        String cleanTitle = validateTitle(title);
         if (file == null || file.isEmpty()) {
             throw new ValidationException("Dữ liệu không hợp lệ",
                     List.of(new FieldErrorDetail("file", "chưa chọn file hoặc file rỗng")));
         }
+        try (InputStream input = file.getInputStream()) {
+            return importFromCsv(teacherId, classId, title, input);
+        } catch (IOException e) {
+            throw new ValidationException("Không đọc được file CSV",
+                    List.of(new FieldErrorDetail("file", "không đọc được file")));
+        }
+    }
+
+    /**
+     * Bản nhận InputStream: API upload dùng bản MultipartFile ở trên, còn dữ liệu demo (DemoDataSeeder)
+     * gọi thẳng bản này với file CSV trong resources.
+     */
+    @Transactional
+    public ImportVocabResponse importFromCsv(Long teacherId, Long classId, String title, InputStream csv) {
+        // 1. Lớp phải thuộc giáo viên đang đăng nhập (không thì 404)
+        Classroom classroom = classroomService.findOwnedClass(teacherId, classId);
+
+        // 2. Kiểm tra tên danh sách
+        String cleanTitle = validateTitle(title);
 
         // 3. Đọc và kiểm tra file CSV (chưa đụng tới DB)
-        CsvParseResult result = parseFile(file);
+        CsvParseResult result = parseCsv(csv);
 
         // 4. Quá nhiều dòng => 422. Có dòng lỗi => 400 kèm danh sách lỗi.
         if (result.dataRowCount() > MAX_ROWS_PER_FILE) {
@@ -131,8 +145,8 @@ public class VocabListService {
         return clean;
     }
 
-    private CsvParseResult parseFile(MultipartFile file) {
-        try (InputStream input = file.getInputStream()) {
+    private CsvParseResult parseCsv(InputStream input) {
+        try {
             return csvVocabParser.parse(input);
         } catch (IOException | RuntimeException e) {
             // RuntimeException: Commons CSV ném lỗi khi file hỏng cấu trúc (ví dụ dấu nháy không đóng)
