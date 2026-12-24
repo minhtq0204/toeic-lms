@@ -1,5 +1,8 @@
 package com.toeic.lms.demo.quiz.service;
 
+import com.toeic.lms.demo.audit.entity.AuditAction;
+import com.toeic.lms.demo.audit.entity.AuditEntityType;
+import com.toeic.lms.demo.audit.service.AuditService;
 import com.toeic.lms.demo.common.dto.PageResponse;
 import com.toeic.lms.demo.common.error.ErrorResponse.FieldErrorDetail;
 import com.toeic.lms.demo.common.error.NotFoundException;
@@ -50,6 +53,8 @@ public class QuizService {
     private final QuestionRepository questionRepository;
     private final QuestionOptionRepository questionOptionRepository;
     private final QuizGenerationService quizGenerationService;
+    private final QuestionLoader questionLoader;
+    private final AuditService auditService;
 
     // ------------------------------------------------------------------
     // Tạo quiz
@@ -82,7 +87,12 @@ public class QuizService {
             position++;
         }
 
-        // 5. Trả về quiz kèm toàn bộ câu hỏi (một trang chứa tất cả)
+        // 5. Ghi nhật ký
+        auditService.record(AuditAction.QUIZ_CREATED, AuditEntityType.QUIZ, quiz.getId(), teacherId, null,
+                Map.of("title", quiz.getTitle(), "vocabListId", vocabList.getId(),
+                        "questionCount", savedQuestions.size()));
+
+        // 6. Trả về quiz kèm toàn bộ câu hỏi (một trang chứa tất cả)
         Page<QuestionTeacherView> allInOnePage = new PageImpl<>(savedQuestions,
                 PageRequest.of(0, Math.max(savedQuestions.size(), 1)), savedQuestions.size());
         return toView(quiz, result.skippedWords(), PageResponse.of(allInOnePage, view -> view));
@@ -102,12 +112,12 @@ public class QuizService {
                 Sort.by(Sort.Direction.ASC, "position"));
         Page<Question> questions = questionRepository.findByQuizId(quiz.getId(), pageable);
 
-        // 3. Lấy đáp án của cả trang bằng MỘT query, rồi nhóm theo câu hỏi
-        Map<Long, List<QuestionOption>> optionsByQuestion = loadOptionsGroupedByQuestion(questions.getContent());
-
-        // 4. Ghép câu hỏi với đáp án thành DTO
-        PageResponse<QuestionTeacherView> questionPage = PageResponse.of(questions,
-                question -> toTeacherView(question, optionsByQuestion.getOrDefault(question.getId(), List.of())));
+        // 3. Gắn đáp án cho các câu trong trang (QuestionLoader lấy bằng một query), đổi sang view giáo viên
+        List<QuestionTeacherView> views = questionLoader.attachOptions(questions.getContent()).stream()
+                .map(QuestionWithOptions::toTeacherView)
+                .toList();
+        PageResponse<QuestionTeacherView> questionPage = PageResponse.of(
+                new PageImpl<>(views, questions.getPageable(), questions.getTotalElements()), view -> view);
         return toView(quiz, null, questionPage);
     }
 
@@ -126,13 +136,24 @@ public class QuizService {
         List<String> options = request.options().stream().map(String::trim).toList();
         checkOptionsAreDistinct(options);
 
-        // 3. Cập nhật đề bài (Hibernate tự UPDATE khi commit)
+        // 3. Chụp lại nội dung CŨ trước khi sửa, để ghi nhật ký "before"
+        //    (chụp thành Map ngay bây giờ, vì đối tượng question sẽ bị sửa ở bước 4)
+        QuestionWithOptions current = questionLoader.attachOptions(List.of(question)).getFirst();
+        Map<String, Object> before = questionSnapshot(current.question().getPrompt(), current.options(),
+                current.correctIndex());
+
+        // 4. Cập nhật đề bài (Hibernate tự UPDATE khi commit)
         question.changePrompt(request.prompt().trim());
 
-        // 4. Thay toàn bộ đáp án: xóa 4 đáp án cũ rồi thêm 4 đáp án mới.
+        // 5. Thay toàn bộ đáp án: xóa 4 đáp án cũ rồi thêm 4 đáp án mới.
         //    Đơn giản hơn sửa từng dòng, và tránh lỗi unique (question_id, content) khi giáo viên đổi chỗ 2 đáp án.
         questionOptionRepository.deleteAllOfQuestion(question.getId());
         saveOptions(question.getId(), options, request.correctIndex());
+
+        // 6. Ghi nhật ký với cả nội dung trước và sau khi sửa
+        auditService.record(AuditAction.QUESTION_UPDATED, AuditEntityType.QUESTION, question.getId(), teacherId,
+                before,
+                questionSnapshot(question.getPrompt(), options, request.correctIndex()));
 
         return new QuestionTeacherView(question.getId(), question.getPosition(), question.getType(),
                 question.getPrompt(), options, request.correctIndex());
@@ -145,12 +166,16 @@ public class QuizService {
         Question question = findQuestionInQuiz(quiz.getId(), questionId);
         int deletedPosition = question.getPosition();
 
-        // 2. Xóa câu hỏi. Đáp án bị DB xóa theo (khóa ngoại ON DELETE CASCADE).
+        // 2. Ghi nhật ký trước khi xóa (sau khi xóa thì không còn dữ liệu để ghi)
+        auditService.record(AuditAction.QUESTION_DELETED, AuditEntityType.QUESTION, question.getId(), teacherId,
+                Map.of("quizId", quiz.getId(), "position", deletedPosition, "prompt", question.getPrompt()), null);
+
+        // 3. Xóa câu hỏi. Đáp án bị DB xóa theo (khóa ngoại ON DELETE CASCADE).
         //    flush() để câu DELETE chạy ngay, trước khi đánh lại số thứ tự bên dưới.
         questionRepository.delete(question);
         questionRepository.flush();
 
-        // 3. Đánh lại số thứ tự để vẫn liên tục: xóa câu 2 trong (1,2,3,4) => (1,2,3)
+        // 4. Đánh lại số thứ tự để vẫn liên tục: xóa câu 2 trong (1,2,3,4) => (1,2,3)
         //    Xem giải thích cách làm 2 bước trong QuestionRepository.
         questionRepository.moveFollowingQuestionsToNegative(quiz.getId(), deletedPosition);
         questionRepository.flipNegativePositions(quiz.getId());
@@ -159,6 +184,11 @@ public class QuizService {
     // ------------------------------------------------------------------
     // Hàm phụ
     // ------------------------------------------------------------------
+
+    /** Chỉ các trường cần cho nhật ký của một câu hỏi. */
+    private Map<String, Object> questionSnapshot(String prompt, List<String> options, int correctIndex) {
+        return Map.of("prompt", prompt, "options", options, "correctIndex", correctIndex);
+    }
 
     private Quiz findOwnedQuiz(Long teacherId, Long quizId) {
         return quizRepository.findOwnedByTeacher(quizId, teacherId)
@@ -198,32 +228,6 @@ public class QuizService {
                         List.of(new FieldErrorDetail("options", "4 đáp án phải khác nhau (không tính hoa thường và dấu)")));
             }
         }
-    }
-
-    private Map<Long, List<QuestionOption>> loadOptionsGroupedByQuestion(List<Question> questions) {
-        List<Long> questionIds = questions.stream().map(Question::getId).toList();
-        Map<Long, List<QuestionOption>> grouped = new HashMap<>();
-        if (questionIds.isEmpty()) {
-            return grouped;
-        }
-        for (QuestionOption option : questionOptionRepository.findByQuestionIdInOrderByQuestionIdAscPositionAsc(questionIds)) {
-            grouped.computeIfAbsent(option.getQuestionId(), id -> new ArrayList<>()).add(option);
-        }
-        return grouped;
-    }
-
-    /** Ghép câu hỏi với các đáp án (đã sắp theo position 0..3). */
-    private QuestionTeacherView toTeacherView(Question question, List<QuestionOption> options) {
-        List<String> contents = new ArrayList<>();
-        int correctIndex = -1;
-        for (QuestionOption option : options) {
-            contents.add(option.getContent());
-            if (option.isCorrect()) {
-                correctIndex = option.getPosition();
-            }
-        }
-        return new QuestionTeacherView(question.getId(), question.getPosition(), question.getType(),
-                question.getPrompt(), contents, correctIndex);
     }
 
     private QuizTeacherView toView(Quiz quiz, Integer skippedWords, PageResponse<QuestionTeacherView> questions) {

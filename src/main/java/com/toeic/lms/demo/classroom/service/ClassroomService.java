@@ -1,5 +1,8 @@
 package com.toeic.lms.demo.classroom.service;
 
+import com.toeic.lms.demo.audit.entity.AuditAction;
+import com.toeic.lms.demo.audit.entity.AuditEntityType;
+import com.toeic.lms.demo.audit.service.AuditService;
 import com.toeic.lms.demo.classroom.dto.ClassResponse;
 import com.toeic.lms.demo.classroom.dto.CreateClassRequest;
 import com.toeic.lms.demo.classroom.dto.UpdateClassRequest;
@@ -15,6 +18,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Map;
 
 /**
  * Nghiệp vụ quản lý lớp học của giáo viên.
@@ -36,6 +41,7 @@ public class ClassroomService {
 
     private final ClassroomRepository classroomRepository;
     private final JoinCodeGenerator joinCodeGenerator;
+    private final AuditService auditService;
 
     // ------------------------------------------------------------------
     // Tạo lớp
@@ -92,7 +98,11 @@ public class ClassroomService {
         // 1. Kiểm tra quyền sở hữu
         Classroom classroom = findOwnedClass(teacherId, classId);
 
-        // 2. Xóa lớp. Học sinh, danh sách từ vựng, bài giao của lớp được DB xóa theo
+        // 2. Ghi nhật ký (cùng transaction: nếu xóa lỗi thì dòng nhật ký cũng bị rollback)
+        auditService.record(AuditAction.CLASS_DELETED, AuditEntityType.CLASS, classroom.getId(), teacherId,
+                Map.of("name", classroom.getName(), "joinCode", classroom.getJoinCode()), null);
+
+        // 3. Xóa lớp. Học sinh, danh sách từ vựng, bài giao của lớp được DB xóa theo
         //    nhờ khóa ngoại ON DELETE CASCADE trong migration V1, V2.
         classroomRepository.delete(classroom);
     }
